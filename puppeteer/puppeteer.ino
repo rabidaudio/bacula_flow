@@ -26,14 +26,15 @@ void loop() {
   analogWrite(TAIL_PIN, (uint8_t) (t >> 2));
   // analogWrite(HEAD_PIN, (uint8_t) (h >> 2));
 
-  if (Serial.available()) {
+  while (Serial.available()) {
     Serial.read();
-    Serial.print(m); Serial.write('\t');
-    Serial.print(t); Serial.write('\t');
+    Serial.write((uint8_t)(m >> 8)); Serial.write((uint8_t)(m & 0xFF)); Serial.write('\t');
+    Serial.write((uint8_t)(t >> 8)); Serial.write((uint8_t)(t & 0xFF)); Serial.write('\n');
+    // Serial.print(m); Serial.write('\t');
+    // Serial.print(t); Serial.write('\t');
     // Serial.print(h); Serial.write('\t');
-    Serial.write('\n');
+    // Serial.write('\n');
   }
-  delay(1);
 }
 
 // uint16_t linearize(uint16_t in) {
