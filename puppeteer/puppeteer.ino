@@ -18,23 +18,41 @@ void setup() {
 }
 
 void loop() {
-  uint16_t m = analogRead(MOUTH_READ);
-  uint16_t t = analogRead(TAIL_READ);
-  // uint16[_t h = analogRead(HEAD_READ);
+  // wait for a message to start
+  // while (!Serial.available()) {delay(1);}
+  Serial.readStringUntil('\n');
+  Serial.print("ok\n");
   
-  analogWrite(MOUTH_PIN, (uint8_t) (m >> 2));
-  analogWrite(TAIL_PIN, (uint8_t) (t >> 2));
-  // analogWrite(HEAD_PIN, (uint8_t) (h >> 2));
+  while (true) {
+    uint16_t m = analogRead(MOUTH_READ);
+    uint16_t t = analogRead(TAIL_READ);
+    // uint16_t h = analogRead(HEAD_READ);
+    
+    analogWrite(MOUTH_PIN, (uint8_t) (m >> 2));
+    analogWrite(TAIL_PIN, (uint8_t) (t >> 2));
+    // analogWrite(HEAD_PIN, (uint8_t) (h >> 2));
+    // Serial.write((uint8_t)(m >> 8)); Serial.write((uint8_t)(m & 0xFF)); Serial.write('\t');
+    // Serial.write((uint8_t)(t >> 8)); Serial.write((uint8_t)(t & 0xFF)); Serial.write('\n');
+    Serial.write((uint8_t) (m >> 2)); //Serial.write('\t');
+    Serial.write((uint8_t) (t >> 2)); Serial.write('\n');
+    
+    delay(1); // take a sample every 1ms
 
-  while (Serial.available()) {
-    Serial.read();
-    Serial.write((uint8_t)(m >> 8)); Serial.write((uint8_t)(m & 0xFF)); Serial.write('\t');
-    Serial.write((uint8_t)(t >> 8)); Serial.write((uint8_t)(t & 0xFF)); Serial.write('\n');
+    // on the next byte, interupt
+    if (Serial.available()) {
+      break;
+    }
     // Serial.print(m); Serial.write('\t');
     // Serial.print(t); Serial.write('\t');
     // Serial.print(h); Serial.write('\t');
     // Serial.write('\n');
   }
+
+  // reset
+  Serial.readStringUntil('\n');
+  analogWrite(MOUTH_PIN, 0);
+  analogWrite(TAIL_PIN, 0);
+  delay(1000);
 }
 
 // uint16_t linearize(uint16_t in) {
