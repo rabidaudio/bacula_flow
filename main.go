@@ -5,6 +5,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -25,20 +26,44 @@ func main() {
 	}
 	defer ser.Close()
 
-	path := "clips/pussy_musings/aliens.wav"
-
-	fmt.Printf("Puppeting %v\n", path)
-	p := promptui.Select{Label: "Ready?", Items: []string{"y"}}
-	_, _, err = p.Run()
+	matches, err := filepath.Glob("clips/*/*.wav")
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	err = Record(path, ser)
-	if err != nil {
-		log.Fatal(err)
+	for _, path := range matches {
+
+		// if !strings.Contains(path, "smoking_on_various_things") {
+		// 	continue
+		// }
+
+		fmt.Printf("Puppeting %v\n", path)
+		p := promptui.Select{Label: "Ready?", Items: []string{"record", "skip"}}
+		_, v, err := p.Run()
+		if err != nil {
+			log.Fatal(err)
+		}
+		if v == "skip" {
+			continue
+		}
+	REDO:
+		err = Record(path, ser)
+		if err != nil {
+			log.Printf("failed to record: %v", err)
+			goto REDO
+		}
+
+		fmt.Printf("written\n")
+
+		ps := promptui.Select{Label: "Happy?", Items: []string{"redo", "continue"}}
+		_, res, err := ps.Run()
+		if err != nil {
+			log.Fatal(err)
+		}
+		if res == "redo" {
+			goto REDO
+		}
 	}
-	fmt.Printf("written\n")
 }
 
 func Record(path string, ser *serial.Port) error {
@@ -62,7 +87,7 @@ func Record(path string, ser *serial.Port) error {
 		return err
 	}
 
-	out, err := os.Create(path + ".raw3")
+	out, err := os.Create(path + ".tail")
 	if err != nil {
 		return err
 	}
@@ -70,12 +95,13 @@ func Record(path string, ser *serial.Port) error {
 
 	done := make(chan bool)
 
+	err = ser.Flush()
+	if err != nil {
+		return err
+	}
+
 	syncbuf := make([]byte, 3)
 	n, err := ser.Write([]byte("go\n"))
-	if err == io.EOF {
-		log.Printf("write start EOF")
-		return Record(path, ser) // try again
-	}
 	if err != nil {
 		return err
 	}
@@ -98,12 +124,12 @@ SYNC:
 		done <- true
 	})))
 
-	buf := make([]byte, 3)
+	buf := make([]byte, 2)
 	for {
 		select {
 		case <-done:
 			ser.Write([]byte("stop\n"))
-			return nil
+			return ser.Flush()
 		default:
 			_, err := ser.Read(buf)
 			if err == io.EOF {
@@ -113,10 +139,10 @@ SYNC:
 				return err
 			}
 
-			if buf[2] != '\n' {
+			if buf[1] != '\n' {
 				return fmt.Errorf("invalid response: %v", buf)
 			}
-			out.Write(buf[0:2])
+			out.Write(buf[0:1])
 		}
 	}
 }

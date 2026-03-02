@@ -15,25 +15,31 @@ void setup() {
 
   pinMode(MOUTH_READ, INPUT);
   pinMode(TAIL_READ, INPUT);
+
+  analogWrite(MOUTH_PIN, 0);
+  analogWrite(TAIL_PIN, 0);
 }
 
 void loop() {
   // wait for a message to start
   // while (!Serial.available()) {delay(1);}
-  Serial.readStringUntil('\n');
+  while (true) {
+    String s = Serial.readStringUntil('\n');
+    if (s.length() > 0) break;
+  }
   Serial.print("ok\n");
   
   while (true) {
-    uint16_t m = analogRead(MOUTH_READ);
+    // uint16_t m = analogRead(MOUTH_READ);
     uint16_t t = analogRead(TAIL_READ);
     // uint16_t h = analogRead(HEAD_READ);
     
-    analogWrite(MOUTH_PIN, (uint8_t) (m >> 2));
+    // analogWrite(MOUTH_PIN, (uint8_t) (m >> 2));
     analogWrite(TAIL_PIN, (uint8_t) (t >> 2));
     // analogWrite(HEAD_PIN, (uint8_t) (h >> 2));
     // Serial.write((uint8_t)(m >> 8)); Serial.write((uint8_t)(m & 0xFF)); Serial.write('\t');
     // Serial.write((uint8_t)(t >> 8)); Serial.write((uint8_t)(t & 0xFF)); Serial.write('\n');
-    Serial.write((uint8_t) (m >> 2)); //Serial.write('\t');
+    // Serial.write((uint8_t) (m >> 2)); //Serial.write('\t');
     Serial.write((uint8_t) (t >> 2)); Serial.write('\n');
     
     delay(1); // take a sample every 1ms
@@ -49,7 +55,10 @@ void loop() {
   }
 
   // reset
-  Serial.readStringUntil('\n');
+  while (true) {
+    String s = Serial.readStringUntil('\n');
+    if (s.length() > 0) break;
+  }
   analogWrite(MOUTH_PIN, 0);
   analogWrite(TAIL_PIN, 0);
   delay(1000);
