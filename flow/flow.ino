@@ -4,11 +4,14 @@
 #include <SD.h>
 #include <SerialFlash.h>
 
+
 // GUItool: begin automatically generated code
-AudioPlaySdWav           playSdWav1;     //xy=274,318
+AudioPlaySdWav           playSdWav1;     //xy=276,324
+AudioAnalyzeRMS          rms1;           //xy=495,389
 AudioOutputI2S           i2s1;           //xy=498,324
 AudioConnection          patchCord1(playSdWav1, 0, i2s1, 0);
-AudioControlSGTL5000     sgtl5000_1;     //xy=293,179
+AudioConnection          patchCord2(playSdWav1, 0, rms1, 0);
+AudioControlSGTL5000     sgtl5000_1;     //xy=307,192
 // GUItool: end automatically generated code
 
 // Use these with the Teensy 3.5 & 3.6 & 4.1 SD card
@@ -16,6 +19,8 @@ AudioControlSGTL5000     sgtl5000_1;     //xy=293,179
 
 #define MOUTH_PIN 37
 #define TAIL_PIN 33
+
+#define TAIL_SKIP_AHEAD 100
 
 Sd2Card card;
 
@@ -42,6 +47,19 @@ void setup() {
 
   sgtl5000_1.enable();
   sgtl5000_1.volume(0.8);
+
+  analogWrite(MOUTH_PIN, 0);
+  analogWrite(TAIL_PIN, 0);
+
+  // seed the random number generator with noise from an unconnected pin
+  uint32_t seed = analogRead(17);
+  seed = seed << 10;
+  delay(1);
+  seed += analogRead(17);
+  seed = seed << 10;
+  delay(1);
+  seed += analogRead(17);
+  randomSeed(seed);
 }
 
 void loop() {
@@ -55,8 +73,12 @@ void loop() {
   // }
   // delay(100);
 
-  play();
-  delay(1000);
+  size_t status = play();
+  if (status != 0) {
+    Serial.print("error: "); Serial.println(status);
+    while (1) delay(100);
+  }
+  delay(3000);
 }
 
 size_t folder_index = 0;
@@ -86,7 +108,7 @@ int play() {
 
   folder_index = (folder_index + 1) % 6;
 
-  Serial.println("folder/clip"); Serial.println(dir.name()); Serial.println(clip_index);
+  // Serial.println("folder/clip"); Serial.println(dir.name()); Serial.println(clip_index);
 
   if (!dir) {
     return 1; // Couldn't open folder
@@ -112,17 +134,43 @@ int play() {
     return 4; // Problem with directory structure
   }
 
-  Serial.println("playing");
+  // Serial.println("playing");
   path += "/";
   path += clip.name();
   Serial.println(path);
+
+  String tailPath = path + ".tail";
+  File tailData = SD.open(tailPath.c_str());
+
+  tailData.seek(TAIL_SKIP_AHEAD);
   
   bool ok = playSdWav1.play(path.c_str());
   if (!ok) return 5; // unable to play file
 
+  uint32_t pos = 0;
   while (playSdWav1.isPlaying()) {
-    delay(1);
+    uint32_t newPos = playSdWav1.positionMillis();
+
+    for (uint32_t i = pos; i < newPos; i++) {
+      int tailPos = tailData.read();
+      if (tailPos != -1) analogWrite(TAIL_PIN, (uint8_t) tailPos);
+
+      if (rms1.available() && newPos % 10 == 0) {
+        float rms = rms1.read();
+        uint8_t mouthPos = (uint8_t) map(sqrt(rms), 0, 0.6, 0, 255);
+        // Serial.print(rms); Serial.print("\t"); Serial.println(mouthPos);
+        analogWrite(MOUTH_PIN, mouthPos);
+      }
+    }
+
+    delayMicroseconds(100);
+    pos = newPos;
   }
+
+  analogWrite(TAIL_PIN, 0);
+  analogWrite(MOUTH_PIN, 255);
+  delayMicroseconds(100);
+  analogWrite(MOUTH_PIN, 0);
   return 0; // ok
 
   // // status = playSdWav1.play("egregarious_angle.wav");
