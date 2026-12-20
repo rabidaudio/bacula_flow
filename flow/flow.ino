@@ -7,10 +7,10 @@
 
 // GUItool: begin automatically generated code
 AudioPlaySdWav           playSdWav1;     //xy=276,324
-AudioAnalyzeRMS          rms1;           //xy=495,389
+AudioAnalyzePeak         peak1;           //xy=495,389
 AudioOutputI2S           i2s1;           //xy=498,324
 AudioConnection          patchCord1(playSdWav1, 0, i2s1, 0);
-AudioConnection          patchCord2(playSdWav1, 0, rms1, 0);
+AudioConnection          patchCord2(playSdWav1, 0, peak1, 0);
 AudioControlSGTL5000     sgtl5000_1;     //xy=307,192
 // GUItool: end automatically generated code
 
@@ -20,7 +20,14 @@ AudioControlSGTL5000     sgtl5000_1;     //xy=307,192
 #define MOUTH_PIN 37
 #define TAIL_PIN 33
 
+// USED FOR accounting for delay in tail responsiveness
 #define TAIL_SKIP_AHEAD 100
+
+// tuning the evelope detector for the mouth.
+// see: https://docs.google.com/spreadsheets/d/18H-qXgA_dEUvBPQXWVCdEynaqEP5oP-JHhak0BUxAfE/edit?gid=0#gid=0
+#define EXPANDER_LOW 0.4
+#define EXPANDER_HIGH 0.8
+#define EXPANDER_OFFSET 0.9
 
 Sd2Card card;
 
@@ -152,13 +159,22 @@ int play() {
     uint32_t newPos = playSdWav1.positionMillis();
 
     for (uint32_t i = pos; i < newPos; i++) {
+      // TAIL
       int tailPos = tailData.read();
       if (tailPos != -1) analogWrite(TAIL_PIN, (uint8_t) tailPos);
 
-      if (rms1.available() && newPos % 10 == 0) {
-        float rms = rms1.read();
-        uint8_t mouthPos = (uint8_t) map(sqrt(rms), 0, 0.6, 0, 255);
-        // Serial.print(rms); Serial.print("\t"); Serial.println(mouthPos);
+      // MOUTH
+      if (peak1.available() && newPos % 5 == 0) {
+        float p = peak1.read();
+        p = p / (EXPANDER_HIGH-EXPANDER_LOW) - EXPANDER_OFFSET;
+        if (p < 0) {
+          p = 0;
+        } else if (p > 1) {
+          p = 1;
+        } else {
+          p = 3*(p*p) - 2*(p*p*p); // https://en.wikipedia.org/wiki/Smoothstep
+        }
+        uint8_t mouthPos = (uint8_t)(p * 256);
         analogWrite(MOUTH_PIN, mouthPos);
       }
     }
@@ -168,16 +184,10 @@ int play() {
   }
 
   analogWrite(TAIL_PIN, 0);
+  // ensure the mouth closes after
   analogWrite(MOUTH_PIN, 255);
   delayMicroseconds(100);
   analogWrite(MOUTH_PIN, 0);
+  delay(100);
   return 0; // ok
-
-  // // status = playSdWav1.play("egregarious_angle.wav");
-  // // status = playSdRaw3.play("aliens.wav.raw3");
-  // if (status) {
-  //   Serial.println("file opened");
-  // } else {
-  //   Serial.println("unable to read file");
-  // }
 }

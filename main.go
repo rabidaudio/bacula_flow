@@ -19,6 +19,10 @@ import (
 const NAME = "/dev/cu.usbmodem124139901"
 
 func main() {
+	RecordPuppetry()
+}
+
+func RecordPuppetry() {
 	cfg := serial.Config{Name: NAME, Baud: 115200, ReadTimeout: 100 * time.Millisecond}
 	ser, err := serial.OpenPort(&cfg)
 	if err != nil {
