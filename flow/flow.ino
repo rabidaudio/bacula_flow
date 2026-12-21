@@ -23,13 +23,20 @@ AudioControlSGTL5000     sgtl5000_1;     //xy=307,192
 // USED FOR accounting for delay in tail responsiveness
 #define TAIL_SKIP_AHEAD 100
 
+#define MOUTH_SAMPLE_RATE 4
 // tuning the evelope detector for the mouth.
 // see: https://docs.google.com/spreadsheets/d/18H-qXgA_dEUvBPQXWVCdEynaqEP5oP-JHhak0BUxAfE/edit?gid=0#gid=0
 #define EXPANDER_LOW 0.4
 #define EXPANDER_HIGH 0.8
 #define EXPANDER_OFFSET 0.9
 
+#define LIGHT_SENSOR_PIN A0
+// when the measured light sensor falls below this value, trigger
+#define LIGHT_SENSOR_THRESHOLD 120
+#define LIGHT_SENSOR_HYSTERESIS 40
+
 Sd2Card card;
+bool lightState = false;
 
 void setup() {
   Serial.begin(9600);
@@ -70,22 +77,25 @@ void setup() {
 }
 
 void loop() {
-  // if (playSdRaw3.isPlaying()) {
-  //   analogWrite(MOUTH_PIN, map(playSdRaw3.mouth_pos, -32768, 32767, 0, 1023));
-  //   analogWrite(TAIL_PIN,  map(playSdRaw3.tail_pos, -32768, 32767, 0, 1023));
-  // } else {
-  //   analogWrite(MOUTH_PIN, 0);
-  //   analogWrite(TAIL_PIN, 0);
-  //   delay(1000);
-  // }
-  // delay(100);
-
-  size_t status = play();
-  if (status != 0) {
-    Serial.print("error: "); Serial.println(status);
-    while (1) delay(100);
+  uint16_t lightLevel = analogRead(LIGHT_SENSOR_PIN);
+  if (lightState) {
+    if (lightLevel > (LIGHT_SENSOR_THRESHOLD + LIGHT_SENSOR_HYSTERESIS)) {
+      lightState = false; // off
+    }
+  } else {
+    // is currently off
+    if (lightLevel < LIGHT_SENSOR_THRESHOLD) {
+      lightState = true; // on
+      
+      // blocking play
+      size_t status = play();
+      if (status != 0) {
+        Serial.print("error: "); Serial.println(status);
+      }
+      delay(1000);
+    }
   }
-  delay(3000);
+  delay(100);
 }
 
 size_t folder_index = 0;
@@ -109,13 +119,15 @@ size_t clip_counts[] = {
 };
 
 int play() {
+  Serial.println("playing");
   String path = folders[folder_index];
   File dir = SD.open(path.c_str());
   size_t clip_index = random(clip_counts[folder_index]);
 
   folder_index = (folder_index + 1) % 6;
 
-  // Serial.println("folder/clip"); Serial.println(dir.name()); Serial.println(clip_index);
+  Serial.print("clip idx="); Serial.print(clip_index);
+  Serial.print("folder idx="); Serial.print(folder_index);
 
   if (!dir) {
     return 1; // Couldn't open folder
@@ -130,8 +142,8 @@ int play() {
     clip = dir.openNextFile();
     String clip_name = String(clip.name());
     if (!clip_name.startsWith(".") && clip_name.endsWith(".wav")) {
-      i += 1;
       if (i == clip_index) break;
+      i += 1;
     }
   }
   if (!clip) {
@@ -164,7 +176,7 @@ int play() {
       if (tailPos != -1) analogWrite(TAIL_PIN, (uint8_t) tailPos);
 
       // MOUTH
-      if (peak1.available() && newPos % 5 == 0) {
+      if (peak1.available() && newPos % MOUTH_SAMPLE_RATE == 0) {
         float p = peak1.read();
         p = p / (EXPANDER_HIGH-EXPANDER_LOW) - EXPANDER_OFFSET;
         if (p < 0) {
@@ -174,7 +186,7 @@ int play() {
         } else {
           p = 3*(p*p) - 2*(p*p*p); // https://en.wikipedia.org/wiki/Smoothstep
         }
-        uint8_t mouthPos = (uint8_t)(p * 256);
+        uint8_t mouthPos = (uint8_t)(p * 255);
         analogWrite(MOUTH_PIN, mouthPos);
       }
     }
@@ -185,9 +197,13 @@ int play() {
 
   analogWrite(TAIL_PIN, 0);
   // ensure the mouth closes after
-  analogWrite(MOUTH_PIN, 255);
-  delayMicroseconds(100);
+  // analogWrite(MOUTH_PIN, 255);
+  // delay(50);
   analogWrite(MOUTH_PIN, 0);
   delay(100);
+
+  tailData.close();
+  clip.close();
+
   return 0; // ok
 }
